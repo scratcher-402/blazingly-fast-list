@@ -15,6 +15,8 @@ typedef int ListElement_t;
 #include <stdlib.h>
 #include "spdebug.h"
 
+// TODO: add prev
+
 typedef struct {
     size_t size;
     size_t capacity;
@@ -38,9 +40,12 @@ typedef enum {
 
 /* Function prototypes */
 
+// TODO: list_prev, improve list_dump
+
 ListError list_new(List** list_ptr, size_t size);
 ListError list_get(List* list, size_t* index, ListElement_t* value);
 ListError list_insert(List* list, size_t* pos, ListElement_t value);
+ListError list_find(List* list, size_t* pos, ListElement_t value);
 void list_dump(List* list);
 void list_free(List** list_ptr);
 
@@ -49,6 +54,16 @@ void list_free(List** list_ptr);
 #ifdef SP_LIST_IMPLEMENTATION
 #ifndef SPLIST_C
 #define SPLIST_C
+
+/* Error messages */
+const char* list_error_messages[] = {
+    "Success",
+    "List is empty",
+    "List overflow",
+    "List allocation error",
+    "Invalid index",
+    "Reached the end of a list",
+};
 
 /* Functions */
 
@@ -135,6 +150,28 @@ ListError list_get(List* list, size_t* index, ListElement_t* value) {
     }
 }
 
+ListError list_find(List* list, size_t* pos, ListElement_t value) {
+    assert(list != NULL);
+    assert(pos != NULL);
+
+    *pos = list->head;
+    ListElement_t curr_val;
+    ListError err = LIST_OK;
+
+    while (err != LIST_END) {
+        size_t prev_pos = *pos;
+        err = list_get(list, pos, &curr_val);
+        if (err && err != LIST_END) return err;
+
+        if (memcmp(&curr_val, &value, sizeof(ListElement_t)) == 0) {
+            *pos = prev_pos;
+            return LIST_OK;
+        }
+    }
+
+    return LIST_END;
+}
+
 ListError list_insert(List* list, size_t* pos, ListElement_t value) {
     assert(list != NULL);
     assert(pos != NULL);
@@ -172,6 +209,27 @@ ListError list_insert(List* list, size_t* pos, ListElement_t value) {
 
     list->size += 1;
     *pos = free_pos;
+
+    return LIST_OK;
+}
+
+ListError list_delete_next(List* list, size_t pos) {
+    assert(list != NULL);
+
+    if (list->size == 0) return LIST_ERR_EMPTY;
+
+    if (pos == LIST_NULL_INDEX) return LIST_ERR_INVALID_INDEX;
+
+    size_t next_pos = list->next[pos];
+    if (next_pos == LIST_TERM_INDEX) return LIST_END;
+    if (next_pos == LIST_NULL_INDEX) return LIST_ERR_INVALID_INDEX;
+
+    size_t after_next_pos = list->next[next_pos];
+
+    list->next[next_pos] = LIST_NULL_INDEX;
+    list->next[pos] = after_next_pos;
+
+    list->size -= 1;
 
     return LIST_OK;
 }

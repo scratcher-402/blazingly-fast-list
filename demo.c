@@ -7,6 +7,12 @@
 typedef int ListElement_t;
 #include "list.h"
 
+static inline void handle_list_error(ListError err) {
+    if (err) {
+        $err("List error: %s", list_error_messages[err]);
+    }
+}
+
 void print_list(List* list) {
     int value = 0;
     size_t index = list->head;
@@ -27,36 +33,147 @@ void print_list(List* list) {
     putchar('\n');
 }
 
+/* Operations */
+void op_insert_to_beginning(List* list) {
+    ListError err = LIST_OK;
+    size_t index = LIST_NULL_INDEX;
+    int value = 0;
+
+    printf("Value: ");
+    int count = scanf("%d", &value);
+    if (count != 1) {
+        $err("Input error");
+        return;
+    }
+
+    err = list_insert(list, &index, value);
+    handle_list_error(err);
+}
+
+void op_insert_to_end(List* list) {
+    ListError err = LIST_OK;
+    size_t index = list->tail;
+    int value = 0;
+
+    printf("Value: ");
+    int count = scanf("%d", &value);
+    if (count != 1) {
+        $err("Input error");
+        return;
+    }
+
+    err = list_insert(list, &index, value);
+    handle_list_error(err);
+}
+
+void op_insert_by_index(List* list) {
+    ListError err = LIST_OK;
+    size_t index = 0;
+    int value = 0;
+
+    printf("Index: ");
+    int count = scanf("%zu", &index);
+    if (count != 1) {
+        $err("Input error");
+        return;
+    }
+
+    printf("Value: ");
+    count = scanf("%d", &value);
+    if (count != 1) {
+        $err("Input error");
+        return;
+    }
+
+    err = list_insert(list, &index, value);
+    handle_list_error(err);
+}
+
+void op_find(List* list) {
+    ListError err = LIST_OK;
+    size_t index = LIST_NULL_INDEX;
+    int value = 0;
+
+    printf("Value: ");
+    int count = scanf("%d", &value);
+    if (count != 1) {
+        $err("Input error");
+        return;
+    }
+
+    err = list_find(list, &index, value);
+    if (err) {
+        handle_list_error(err);
+        puts("Could not find element");
+    } else {
+        printf("Element index: %zu\n", index);
+    }
+}
+
+void op_delete_after(List* list) {
+    ListError err = LIST_OK;
+    size_t index = 0;
+
+    printf("Index: ");
+    int count = scanf("%zu", &index);
+    if (count != 1) {
+        $err("Input error");
+        return;
+    }
+
+    err = list_delete_next(list, index);
+    handle_list_error(err);
+}
+
+void (*operations[])(List* list) = {
+        op_insert_to_beginning,
+        op_insert_to_end,
+        op_insert_by_index,
+        op_find,
+        op_delete_after,
+
+};
+const size_t operations_count = sizeof(operations) / sizeof(void (*)(List* list));
+
 int main() {
+    debug_config.log_file_path = "list_demo.log";
     $init;
 
     List* list = NULL;
     ListError err = list_new(&list, 67);
 
-    print_list(list);
-
     size_t index = LIST_NULL_INDEX;
     for (int i = 0; i < 10; i++) {
         list_insert(list, &index, i * 5);
-        printf("%d\n", i);
-        list_dump(list);
     }
 
-    print_list(list);
+    while (1) {
+        print_list(list);
+        puts("1. Insert to the beginning\n"
+             "2. Insert to the end\n"
+             "3. Insert to specified index\n"
+             "4. Find index of element\n"
+             "5. Delete element after element by index\n"
+             "0. Exit"
+        );
 
-    index = LIST_NULL_INDEX;
-    for (int i = 0; i < 10; i++) {
-        list_insert(list, &index, i * 5);
-        printf("%d\n", i);
-        list_dump(list);
+        size_t choice = 0;
+        int count = scanf("%zu", &choice);
+        if (count != 1) {
+            $fatal("Invalid input");
+            break;
+        }
+
+        if (choice > operations_count) {
+            $err("Invalid choice: %zu", choice);
+        } else {
+            $info("Your choice: %zu", choice);
+
+            if (choice == 0) break;
+
+            operations[choice - 1](list);
+        }
     }
-
-    print_list(list);
-
-    index = 6;
-    list_insert(list, &index, 67);
-
-    print_list(list);
 
     list_free(&list);
 
