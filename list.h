@@ -42,10 +42,10 @@ typedef enum {
 
 /* Function prototypes */
 
-// TODO: list_prev
 
 ListError list_new(List** list_ptr, size_t size);
 ListError list_get(List* list, size_t* index, ListElement_t* value);
+ListError list_rget(List* list, size_t* index, ListElement_t* value);
 ListError list_insert(List* list, size_t* pos, ListElement_t value);
 ListError list_find(List* list, size_t* pos, ListElement_t value);
 ListError list_delete(List* list, size_t pos);
@@ -156,7 +156,6 @@ ListError list_get(List* list, size_t* index, ListElement_t* value) {
         *index = list->head;
         return list_get(list, index, value);
     } else {
-        if (*index == LIST_NULL_INDEX) return LIST_ERR_INVALID_INDEX;
         if (*index >= list->capacity) return LIST_ERR_INVALID_INDEX;
 
         if (value) {
@@ -164,6 +163,30 @@ ListError list_get(List* list, size_t* index, ListElement_t* value) {
         }
 
         *index = list->next[*index];
+        if (*index == LIST_TERM_INDEX) return LIST_END;
+        assert(*index != LIST_NULL_INDEX);
+        return LIST_OK;
+    }
+}
+
+ListError list_rget(List* list, size_t* index, ListElement_t* value) {
+    assert(list != 0);
+    assert(index != NULL);
+
+    if (list->size == 0) return LIST_ERR_EMPTY;
+
+    if (*index == LIST_NULL_INDEX) {
+        assert(list->tail != LIST_NULL_INDEX);
+        *index = list->tail;
+        return list_rget(list, index, value);
+    } else {
+        if (*index >= list->capacity) return LIST_ERR_INVALID_INDEX;
+
+        if (value) {
+            memcpy(value, &list->data[*index], sizeof(ListElement_t));
+        }
+
+        *index = list->prev[*index];
         if (*index == LIST_TERM_INDEX) return LIST_END;
         assert(*index != LIST_NULL_INDEX);
         return LIST_OK;
