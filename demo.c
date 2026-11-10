@@ -4,6 +4,7 @@
 #include "spdebug.h"
 
 #define SP_LIST_IMPLEMENTATION
+#define SP_LIST_PRINTF_SPEC "%d"
 typedef int ListElement_t;
 #include "list.h"
 
@@ -125,13 +126,26 @@ void op_delete_after(List* list) {
     handle_list_error(err);
 }
 
+void op_graph_dump(List* list) {
+    FILE* dot_file = fopen("list_dump.dot", "w");
+    $errno;
+    if (!dot_file) {
+        $err("Could not open file to write dump");
+        return;
+    }
+
+    list_dot_dump(list, dot_file);
+
+    fclose(dot_file);
+}
+
 void (*operations[])(List* list) = {
         op_insert_to_beginning,
         op_insert_to_end,
         op_insert_by_index,
         op_find,
         op_delete_after,
-
+        op_graph_dump,
 };
 const size_t operations_count = sizeof(operations) / sizeof(void (*)(List* list));
 
@@ -140,7 +154,7 @@ int main() {
     $init;
 
     List* list = NULL;
-    ListError err = list_new(&list, 67);
+    ListError err = list_new(&list, 15);
 
     size_t index = LIST_NULL_INDEX;
     for (int i = 0; i < 10; i++) {
@@ -154,6 +168,7 @@ int main() {
              "3. Insert to specified index\n"
              "4. Find index of element\n"
              "5. Delete element after element by index\n"
+             "6. List graph dump\n"
              "0. Exit"
         );
 

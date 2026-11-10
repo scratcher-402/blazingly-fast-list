@@ -1,0 +1,46 @@
+
+
+digraph list {
+
+	node [shape=plaintext];
+
+	Node1 [label=<
+		<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0">
+			<TR><TD COLSPAN="2" PORT="head">Node 1</TD></TR>
+			<TR><TD ALIGN="LEFT">Next: </TD><TD port="next">2</TD></TR>
+		</TABLE>
+		>];
+	
+	Node2 [label=<
+			<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0">
+				<TR><TD COLSPAN="2" PORT="head">Node 2</TD></TR>
+				<TR><TD ALIGN="LEFT">Next: </TD><TD port="next">3</TD></TR>
+				<TR><TD ALIGN="LEFT" port="prev">Prev: </TD><TD>1</TD></TR>
+			</TABLE>
+			>];
+
+	Node3 [label=<
+			<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0">
+				<TR><TD COLSPAN="2" PORT="head">Node 3</TD></TR>
+				<TR><TD ALIGN="LEFT">Next: </TD><TD port="next">4</TD></TR>
+				<TR><TD ALIGN="LEFT" port="prev">Prev: </TD><TD>2</TD></TR>
+			</TABLE>
+			>];
+
+	Node4 [label=<
+			<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0">
+				<TR><TD COLSPAN="2" PORT="head">Node 4</TD></TR>
+				<TR><TD ALIGN="LEFT" port="prev">Prev: </TD><TD>3</TD></TR>
+			</TABLE>
+			>];
+
+	{rank=same; Node1; Node2; Node3; Node4}
+	
+	Node1:next -> Node2:head;
+	Node2:next -> Node3:head;
+	Node3:next -> Node4:head;
+
+	Node2:prev -> Node1:head;
+	Node3:prev -> Node2:head;
+	Node4:prev -> Node3:head;
+}

@@ -47,6 +47,7 @@ ListError list_get(List* list, size_t* index, ListElement_t* value);
 ListError list_insert(List* list, size_t* pos, ListElement_t value);
 ListError list_find(List* list, size_t* pos, ListElement_t value);
 void list_dump(List* list);
+void list_dot_dump(List* list, FILE* dot_file);
 void list_free(List** list_ptr);
 
 #endif
@@ -138,6 +139,7 @@ ListError list_get(List* list, size_t* index, ListElement_t* value) {
         return list_get(list, index, value);
     } else {
         if (*index == LIST_NULL_INDEX) return LIST_ERR_INVALID_INDEX;
+        if (*index >= list->capacity) return LIST_ERR_INVALID_INDEX;
 
         if (value) {
             memcpy(value, &list->data[*index], sizeof(ListElement_t));
@@ -186,6 +188,8 @@ ListError list_insert(List* list, size_t* pos, ListElement_t value) {
 
     list->data[free_pos] = value;
 
+    if (*pos >= list->capacity && *pos != LIST_NULL_INDEX) return LIST_ERR_INVALID_INDEX;
+
     if (*pos == LIST_NULL_INDEX) {
         // Inserting first element
         if (list->size == 0) {
@@ -217,8 +221,8 @@ ListError list_delete_next(List* list, size_t pos) {
     assert(list != NULL);
 
     if (list->size == 0) return LIST_ERR_EMPTY;
-
     if (pos == LIST_NULL_INDEX) return LIST_ERR_INVALID_INDEX;
+    if (pos >= list->capacity) return LIST_ERR_INVALID_INDEX;
 
     size_t next_pos = list->next[pos];
     if (next_pos == LIST_TERM_INDEX) return LIST_END;
@@ -246,6 +250,77 @@ void list_dump(List* list) {
     $debug(LIST_COLOR_KEY "Capacity: " LIST_COLOR_VALUE "%zu" COLOR_RESET, list->capacity);
     $debug(LIST_COLOR_KEY "Head: " LIST_COLOR_VALUE "%zu" COLOR_RESET, list->head);
     $debug(LIST_COLOR_KEY "Tail: " LIST_COLOR_VALUE "%zu" COLOR_RESET, list->tail);
+}
+
+static const char* colors[] = {
+    "black",
+    "#006400",
+    "#008080",
+    "#000080",
+    "#4B0082",
+    "#8B4513",
+    "#8B0000",
+    "#556B2F",
+};
+
+static const size_t color_count = sizeof(colors) / sizeof(const char*);
+
+void list_dot_dump(List* list, FILE* dot_file) {
+    assert(list != NULL);
+    assert(dot_file != NULL);
+    ListError err = LIST_OK;
+
+    fprintf(dot_file, "digraph List {\n"
+                      "nodesep=0.5;\n"
+    );
+
+    // Specify order
+    fprintf(dot_file, "{");
+    for (size_t i = 0; i < list->capacity - 1; i++) {
+        fprintf(dot_file, "Node%zu -> ", i);
+    }
+    fprintf(dot_file, "Node%zu [style=invis, weight=67] };\n", list->capacity - 1);
+
+    // Create head & tail
+    fprintf(dot_file, "Head [shape=box, style=rounded, fontsize=20, label=\"Head\"];\n");
+    if (list->head != LIST_NULL_INDEX) {
+        fprintf(dot_file, "Head -> Node%zu;\n", list->head);
+    }
+    fprintf(dot_file, "Tail [shape=box, style=rounded, fontsize=20, label=\"Tail\"];\n");
+    if (list->tail != LIST_NULL_INDEX) {
+        fprintf(dot_file, "Tail -> Node%zu;\n", list->tail);
+    }
+    fprintf(dot_file, "{ rank=same; Head; Tail };\n");
+
+    // Create nodes
+    fprintf(dot_file, "{ rank=same; \n");
+    size_t color = 0;
+    for (size_t i = 0; i < list->capacity; i++) {
+        fprintf(dot_file, "Node%zu [shape=plaintext, label=<\n"
+                          " <TABLE BORDER=\"0\" CELLBORDER=\"1\" CELLSPACING=\"0\" STYLE=\"ROUNDED\">\n"
+                          "  <TR><TD PORT=\"head\" COLSPAN=\"2\"><FONT POINT-SIZE=\"20\" COLOR=\"#006400\"><B>[%zu]</B></FONT></TD></TR>\n", i, i);
+
+        #ifdef SP_LIST_PRINTF_SPEC
+        if (list->next[i] != LIST_NULL_INDEX) {
+            fprintf(dot_file, " <TR><TD ALIGN=\"left\">Value: </TD><TD><B>" SP_LIST_PRINTF_SPEC "</B></TD></TR>\n", list->data[i]);
+        }
+        #endif
+
+        if (list->next[i] != LIST_TERM_INDEX && list->next[i] != LIST_NULL_INDEX) {
+            fprintf(dot_file, " <TR><TD ALIGN=\"left\">Next: </TD><TD PORT=\"next\"><FONT COLOR=\"#006400\"><B>%zu</B></FONT></TD></TR>\n", list->next[i]);
+        }
+
+        fprintf(dot_file, " </TABLE>\n"
+                          ">];\n");
+
+        if (list->next[i] != LIST_TERM_INDEX && list->next[i] != LIST_NULL_INDEX) {
+            fprintf(dot_file, "Node%zu:next -> Node%zu:head [color=\"%s\", penwidth=2];\n", i, list->next[i], colors[color % color_count]);
+            color++;
+        }
+    }
+    fprintf(dot_file, "};\n");
+
+    fprintf(dot_file, "}\n");
 }
 
 void list_free(List** list_ptr) {
