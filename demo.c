@@ -111,7 +111,7 @@ void op_find(List* list) {
     }
 }
 
-void op_delete_after(List* list) {
+void op_delete(List* list) {
     ListError err = LIST_OK;
     size_t index = 0;
 
@@ -122,7 +122,7 @@ void op_delete_after(List* list) {
         return;
     }
 
-    err = list_delete_next(list, index);
+    err = list_delete(list, index);
     handle_list_error(err);
 }
 
@@ -144,9 +144,10 @@ void (*operations[])(List* list) = {
         op_insert_to_end,
         op_insert_by_index,
         op_find,
-        op_delete_after,
+        op_delete,
         op_graph_dump,
 };
+
 const size_t operations_count = sizeof(operations) / sizeof(void (*)(List* list));
 
 int main() {
@@ -167,7 +168,7 @@ int main() {
              "2. Insert to the end\n"
              "3. Insert to specified index\n"
              "4. Find index of element\n"
-             "5. Delete element after element by index\n"
+             "5. Delete element by index\n"
              "6. List graph dump\n"
              "0. Exit"
         );

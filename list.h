@@ -11,6 +11,7 @@ typedef int ListElement_t;
 #define SPLIST_H
 
 #include <stddef.h>
+#include <stdbool.h>
 #include <assert.h>
 #include <stdlib.h>
 #include "spdebug.h"
@@ -22,6 +23,7 @@ typedef struct {
     size_t capacity;
     ListElement_t* data;
     size_t* next;
+    size_t* prev;
     size_t head;
     size_t tail;
 } List;
@@ -40,12 +42,13 @@ typedef enum {
 
 /* Function prototypes */
 
-// TODO: list_prev, improve list_dump
+// TODO: list_prev
 
 ListError list_new(List** list_ptr, size_t size);
 ListError list_get(List* list, size_t* index, ListElement_t* value);
 ListError list_insert(List* list, size_t* pos, ListElement_t value);
 ListError list_find(List* list, size_t* pos, ListElement_t value);
+ListError list_delete(List* list, size_t pos);
 void list_dump(List* list);
 void list_dot_dump(List* list, FILE* dot_file);
 void list_free(List** list_ptr);
@@ -87,6 +90,13 @@ ListError list_new(List** list_ptr, size_t capacity) {
         return LIST_ERR_ALLOC;
     }
 
+    // Allocate prev array
+    size_t* prev = (size_t*)calloc(capacity, sizeof(size_t));
+    if (!prev) {
+        $err("[list_new] Couldn't allocate memory for previous index array.");
+        return LIST_ERR_ALLOC;
+    }
+
     // Allocate structure
     List* list = (List*)calloc(1, sizeof(List));
     if (!list) {
@@ -98,8 +108,12 @@ ListError list_new(List** list_ptr, size_t capacity) {
     list->capacity = capacity;
     list->data = data;
     list->next = next;
+    list->prev = prev;
 
-    for (size_t i = 0; i < capacity; i++) next[i] = LIST_NULL_INDEX;
+    for (size_t i = 0; i < capacity; i++) {
+        next[i] = LIST_NULL_INDEX;
+        prev[i] = LIST_NULL_INDEX;
+    }
 
     list->head = LIST_NULL_INDEX;
     list->tail = LIST_NULL_INDEX;
@@ -125,6 +139,10 @@ static inline size_t list_get_next_free(List* list) {
     abort();
 
     return LIST_NULL_INDEX;
+}
+
+static inline bool is_valid_index(size_t index) {
+    return (index != LIST_NULL_INDEX && index != LIST_TERM_INDEX);
 }
 
 ListError list_get(List* list, size_t* index, ListElement_t* value) {
@@ -196,19 +214,25 @@ ListError list_insert(List* list, size_t* pos, ListElement_t value) {
             list->head = free_pos;
             list->tail = free_pos;
             list->next[free_pos] = LIST_TERM_INDEX;
+            list->prev[free_pos] = LIST_TERM_INDEX;
         } else {
             list->next[free_pos] = list->head;
+            list->prev[list->head] = free_pos;
+            list->prev[free_pos] = LIST_TERM_INDEX;
             list->head = free_pos;
         }
     } else if (list->next[*pos] == LIST_TERM_INDEX) {
         // Inserting to the end
         list->next[list->tail] = free_pos;
+        list->prev[free_pos] = list->tail;
         list->tail = free_pos;
         list->next[free_pos] = LIST_TERM_INDEX;
     } else {
         // Inserting to the middle
         list->next[free_pos] = list->next[*pos];
         list->next[*pos] = free_pos;
+        list->prev[free_pos] = *pos;
+        list->prev[list->next[free_pos]] = free_pos;
     }
 
     list->size += 1;
@@ -217,22 +241,52 @@ ListError list_insert(List* list, size_t* pos, ListElement_t value) {
     return LIST_OK;
 }
 
-ListError list_delete_next(List* list, size_t pos) {
+
+ListError list_delete(List* list, size_t pos) {
     assert(list != NULL);
 
     if (list->size == 0) return LIST_ERR_EMPTY;
-    if (pos == LIST_NULL_INDEX) return LIST_ERR_INVALID_INDEX;
-    if (pos >= list->capacity) return LIST_ERR_INVALID_INDEX;
+    assert(is_valid_index(list->head));
+    assert(is_valid_index(list->tail));
 
-    size_t next_pos = list->next[pos];
-    if (next_pos == LIST_TERM_INDEX) return LIST_END;
-    if (next_pos == LIST_NULL_INDEX) return LIST_ERR_INVALID_INDEX;
+    if (pos == list->head) {
+        // Remove first element
+        assert(list->prev[pos] == LIST_TERM_INDEX);
+        size_t next_pos = list->next[pos];
 
-    size_t after_next_pos = list->next[next_pos];
+        if (next_pos == LIST_TERM_INDEX) {
+            list->head = LIST_NULL_INDEX;
+            list->tail = LIST_NULL_INDEX;
+            assert(list->size == 1);
+        } else {
+            assert(next_pos != LIST_NULL_INDEX);
+            list->prev[next_pos] = LIST_TERM_INDEX;
+            list->head = next_pos;
+        }
+    } else if (pos == list->tail) {
+        // Remove last element
+        assert(list->next[pos] == LIST_TERM_INDEX);
+        size_t prev_pos = list->prev[pos];
 
-    list->next[next_pos] = LIST_NULL_INDEX;
-    list->next[pos] = after_next_pos;
+        assert(is_valid_index(prev_pos));
 
+        list->next[prev_pos] = LIST_TERM_INDEX;
+        list->tail = prev_pos;
+    } else {
+        if (pos >= list->capacity) return LIST_ERR_INVALID_INDEX;
+
+        size_t prev_pos = list->prev[pos];
+        size_t next_pos = list->next[pos];
+
+        assert(is_valid_index(prev_pos));
+        assert(is_valid_index(next_pos));
+
+        list->next[prev_pos] = next_pos;
+        list->prev[next_pos] = prev_pos;
+    }
+
+    list->next[pos] = LIST_NULL_INDEX;
+    list->prev[pos] = LIST_NULL_INDEX;
     list->size -= 1;
 
     return LIST_OK;
@@ -308,13 +362,26 @@ void list_dot_dump(List* list, FILE* dot_file) {
 
         if (list->next[i] != LIST_TERM_INDEX && list->next[i] != LIST_NULL_INDEX) {
             fprintf(dot_file, " <TR><TD ALIGN=\"left\">Next: </TD><TD PORT=\"next\"><FONT COLOR=\"#006400\"><B>%zu</B></FONT></TD></TR>\n", list->next[i]);
+        } else if (list->next[i] == LIST_TERM_INDEX) {
+            fprintf(dot_file, " <TR><TD ALIGN=\"left\">Next: </TD><TD PORT=\"next\"><FONT COLOR=\"red\">TERM</FONT></TD></TR>\n");
+        }
+
+        if (list->prev[i] != LIST_TERM_INDEX && list->prev[i] != LIST_NULL_INDEX) {
+            fprintf(dot_file, " <TR><TD ALIGN=\"left\" PORT=\"prev\">Prev: </TD><TD><FONT COLOR=\"#006400\"><B>%zu</B></FONT></TD></TR>\n", list->prev[i]);
+        } else if (list->prev[i] == LIST_TERM_INDEX) {
+            fprintf(dot_file, " <TR><TD ALIGN=\"left\" PORT=\"prev\">Prev: </TD><TD><FONT COLOR=\"red\">TERM</FONT></TD></TR>\n");
         }
 
         fprintf(dot_file, " </TABLE>\n"
                           ">];\n");
 
         if (list->next[i] != LIST_TERM_INDEX && list->next[i] != LIST_NULL_INDEX) {
-            fprintf(dot_file, "Node%zu:next -> Node%zu:head [color=\"%s\", penwidth=2];\n", i, list->next[i], colors[color % color_count]);
+            fprintf(dot_file, "Node%zu -> Node%zu [color=\"%s\", penwidth=2];\n", i, list->next[i], colors[color % color_count]);
+            color++;
+        }
+
+        if (list->prev[i] != LIST_TERM_INDEX && list->prev[i] != LIST_NULL_INDEX) {
+            fprintf(dot_file, "Node%zu -> Node%zu [color=\"%s\", penwidth=2, style=dashed];\n", i, list->prev[i], colors[color % color_count]);
             color++;
         }
     }
@@ -337,6 +404,8 @@ void list_free(List** list_ptr) {
     list->data = NULL;
     free(list->next);
     list->next = NULL;
+    free(list->prev);
+    list->prev = NULL;
 
     const List* list_saved_ptr = list;
 
