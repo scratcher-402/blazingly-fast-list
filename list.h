@@ -3,6 +3,7 @@
 #ifdef EDITOR
 typedef int ListElement_t;
 #define SP_LIST_IMPLEMENTATION
+#define SP_LIST_ALWAYS_VERIFY
 #endif
 
 #ifndef SPLIST_H
@@ -43,7 +44,8 @@ typedef enum {
 } ListError;
 
 #define LIST_NULL_INDEX SIZE_MAX
-#define LIST_TERM_INDEX SIZE_MAX - 1
+#define LIST_TERM_INDEX (SIZE_MAX - 1)
+#define LIST_MAX_PRE_REALLOC_SIZE (SIZE_MAX / 64)
 
 /* Function prototypes */
 
@@ -136,6 +138,10 @@ ListError list_new(List** list_ptr, size_t capacity) {
 
     *list_ptr = list;
 
+    #ifdef SP_LIST_ALWAYS_VERIFY
+        list_verify(list);
+    #endif
+
     $debug("[list_new] New list created at %p with capacity %zu", list, capacity);
 
     return LIST_OK;
@@ -156,6 +162,10 @@ static inline size_t list_get_next_free(List* list) {
 ListError list_get(List* list, size_t* index, ListElement_t* value) {
     assert(list != 0);
     assert(index != NULL);
+
+    #ifdef SP_LIST_ALWAYS_VERIFY
+        list_verify(list);
+    #endif
 
     if (list->size == 0) return LIST_ERR_EMPTY;
 
@@ -181,6 +191,10 @@ ListError list_rget(List* list, size_t* index, ListElement_t* value) {
     assert(list != 0);
     assert(index != NULL);
 
+    #ifdef SP_LIST_ALWAYS_VERIFY
+        list_verify(list);
+    #endif
+
     if (list->size == 0) return LIST_ERR_EMPTY;
 
     if (*index == LIST_NULL_INDEX) {
@@ -205,6 +219,10 @@ ListError list_find(List* list, size_t* pos, ListElement_t value) {
     assert(list != NULL);
     assert(pos != NULL);
 
+    #ifdef SP_LIST_ALWAYS_VERIFY
+        list_verify(list);
+    #endif
+
     *pos = list->head;
     ListElement_t curr_val;
     ListError err = LIST_OK;
@@ -223,15 +241,62 @@ ListError list_find(List* list, size_t* pos, ListElement_t value) {
     return LIST_END;
 }
 
+ListError list_realloc(List* list) {
+    assert(list != NULL);
+
+    if (list->capacity > LIST_MAX_PRE_REALLOC_SIZE) {
+        $err("[list_realloc] Can't reallocate list %p: list capacity is too big (%zu)", list, list->capacity);
+        return LIST_ERR_ALLOC;
+    } else {
+        size_t new_capacity = list->capacity * 2;
+        ListElement_t* data_new = (ListElement_t*)reallocarray(list->data, new_capacity, sizeof(ListElement_t));
+        if (!data_new) {
+            $errno;
+            $err("[list_realloc] Couldn't reallocate data array for list %p", list);
+            return LIST_ERR_ALLOC;
+        }
+
+        size_t* prev_new = (size_t*)reallocarray(list->prev, new_capacity, sizeof(size_t));
+        if (!prev_new) {
+            $errno;
+            $err("[list_realloc] Couldn't reallocate previous element array for list %p", list);
+            return LIST_ERR_ALLOC;
+        }
+
+        size_t* next_new = (size_t*)reallocarray(list->next, new_capacity, sizeof(size_t));
+        if (!next_new) {
+            $errno;
+            $err("[list_realloc] Couldn't reallocate next element array for list %p", list);
+            return LIST_ERR_ALLOC;
+        }
+
+        list->data = data_new;
+        list->prev = prev_new;
+        list->next = next_new;
+
+        list->next[new_capacity - 1] = list->next_free;
+        for (size_t i = list->capacity; i < new_capacity - 1; i++) {
+            list->next[i] = i+1;
+        }
+        list->next_free = list->capacity;
+
+        list->capacity = new_capacity;
+
+        return LIST_OK;
+    }
+}
+
 ListError list_insert(List* list, size_t* pos, ListElement_t value) {
     assert(list != NULL);
     assert(pos != NULL);
 
-    // Check for overflow
-    // TODO: realloc
+    #ifdef SP_LIST_ALWAYS_VERIFY
+        list_verify(list);
+    #endif
+
     if (list->size == list->capacity) {
-        $debug("[list_insert] Can't insert element in list %p: no space left", list);
-        return LIST_ERR_OVERFLOW;
+        ListError err = list_realloc(list);
+        if (err) return err;
     }
 
     size_t free_pos = list_get_next_free(list);
@@ -276,6 +341,10 @@ ListError list_insert(List* list, size_t* pos, ListElement_t value) {
 
 ListError list_delete(List* list, size_t pos) {
     assert(list != NULL);
+
+    #ifdef SP_LIST_ALWAYS_VERIFY
+        list_verify(list);
+    #endif
 
     if (list->size == 0) return LIST_ERR_EMPTY;
     assert(is_unreserved_index(list->head));
@@ -325,10 +394,12 @@ ListError list_delete(List* list, size_t pos) {
     return LIST_OK;
 }
 
-
-
 void list_free(List** list_ptr) {
     assert(list_ptr != NULL);
+
+    #ifdef SP_LIST_ALWAYS_VERIFY
+        list_verify(*list_ptr);
+    #endif
 
     if (*list_ptr == NULL) {
         $warn("[list_free] List is already freed");

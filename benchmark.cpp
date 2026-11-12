@@ -9,7 +9,8 @@ extern "C" {
     #include "list.h"
 }
 
-const size_t list_capacity = 10000;
+const size_t list_capacity = 10 * 1024;
+const size_t list_min_capacity = 10;
 
 namespace chr = std::chrono;
 typedef chr::microseconds mcs;
@@ -72,7 +73,7 @@ void print_results(const char* name, mcs insert_time, mcs pop_time) {
 int main() {
     std::list<int> std_list;
     List* fast_list = NULL;
-    list_new(&fast_list, list_capacity);
+    list_new(&fast_list, list_min_capacity);
 
     // Run tests
     mcs std_insert = std_insert_test(std_list);
