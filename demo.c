@@ -163,7 +163,10 @@ int main() {
     }
 
     while (1) {
-        print_list(list);
+        // print_list(list);
+
+        list_verify(list);
+
         puts("1. Insert to the beginning\n"
              "2. Insert to the end\n"
              "3. Insert to specified index\n"
