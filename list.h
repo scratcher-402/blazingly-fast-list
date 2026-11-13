@@ -275,8 +275,10 @@ ListError list_realloc(List* list) {
         list->next = next_new;
 
         list->next[new_capacity - 1] = list->next_free;
+        list->prev[new_capacity - 1] = LIST_NULL_INDEX;
         for (size_t i = list->capacity; i < new_capacity - 1; i++) {
             list->next[i] = i+1;
+            list->prev[i] = LIST_NULL_INDEX;
         }
         list->next_free = list->capacity;
 
